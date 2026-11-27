@@ -86,5 +86,6 @@ commit's SHA instead. Only the organization's administrators may create, move or
 
 | Release | Deployment image | xx |
 | --- | --- | --- |
+| `v1.0.2` | `sha256:914b9429…a348` | 0.5.2: names the member who signed for a company, takes a room made in another form, room changes by members with updateRoom |
 | `v1.0.1` | `sha256:30fadded…8ebe` | 0.5.1: previews and deploys a stack made but never deployed |
 | `v1.0.0` | `sha256:a9e14a3d…7610` | 0.5.0 |
