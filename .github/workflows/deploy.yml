@@ -1,0 +1,144 @@
+# Deploys a mirrorboard instance from GitHub Actions: the shared steps that every instance's
+# repository calls (GA-11 of mirrorboards-xspec/wdrozenie-z-podpisami.typ). Infra's CI identity
+# proposes what the owners sign at home with `xx mirrorboard sign <code>`; nobody watches a run.
+#
+# - A pull request previews the change and keeps one comment with the signatures it will ask for.
+# - Any other event deploys. The caller chooses the events: a merge to main and "Run workflow".
+#   After the owners sign, somebody runs the workflow again (`gh workflow run deploy.yml`) to
+#   finish.
+# - Waiting for signatures (xx's exit code 3) is a pause, not a failure: the run stays green.
+#
+# Everything runs in the mirrorboard-deploy image: xx, Pulumi, the plugins and the program's
+# dependencies compiled ahead, so a run compiles only the instance's own crate.
+name: Deploy a mirrorboard instance
+
+on:
+  workflow_call:
+    inputs:
+      identity:
+        description: "The CI identity, <VAULT>/<IDENTITY>, e.g. ci-acta-network/acta-network-ci"
+        type: string
+        required: true
+      stack:
+        description: "The stack; without it, the only Pulumi.<stack>.yaml of the instance"
+        type: string
+        required: false
+        default: ""
+    secrets:
+      INFRA_VAULT:
+        description: "The CI identity's vault, the .xkeys file"
+        required: false
+      INFRA_RECOVERY_CODE:
+        description: "The recovery code of that vault"
+        required: false
+
+env:
+  # Where the image's layout puts an instance, so its path dependencies resolve.
+  INSTANCE_DIR: /mirror/mirrorboards-xboards-instances/${{ github.event.repository.name }}
+  # The vault session's socket path must stay under 103 bytes.
+  XDG_RUNTIME_DIR: /tmp/x
+  IDENTITY: ${{ inputs.identity }}
+  STACK: ${{ inputs.stack }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/mirrorboards/mirrorboards-mirrorboard-pulumi/mirrorboard-deploy@sha256:a9e14a3dbaf3fd0057884a772e2d7a657ccdc5b6878c2c3803160b57028b7610
+    timeout-minutes: 120
+
+    # One run of a stack at a time: two would write the state at once. A queued run waits.
+    # A group belongs to the caller's repository, so instances do not wait for each other.
+    concurrency:
+      group: mirrorboard-deploy-${{ inputs.stack }}
+      cancel-in-progress: false
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Place the instance in the workspace layout
+        run: |
+          mkdir -p "$(dirname "$INSTANCE_DIR")" "$XDG_RUNTIME_DIR"
+          cp -a "$GITHUB_WORKSPACE" "$INSTANCE_DIR"
+          git -C "$INSTANCE_DIR" config user.name "github-actions[bot]"
+          git -C "$INSTANCE_DIR" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      # The language host builds the program with exactly this environment
+      # (pulumi-language-rust: cargoCommand); building it here shows which crates are not in the
+      # image yet and how long this program takes on its own.
+      - name: Compile the program
+        working-directory: ${{ env.INSTANCE_DIR }}
+        run: |
+          started=$(date +%s)
+          CARGO_PROFILE_DEV_DEBUG=false CARGO_INCREMENTAL=0 \
+            CARGO_TARGET_DIR="$XDG_CACHE_HOME/pulumi-language-rust/target" \
+            cargo build 2>&1 | tee "$RUNNER_TEMP/compile.log"
+          took=$(( $(date +%s) - started ))
+          compiled=$(grep -c '^ *Compiling ' "$RUNNER_TEMP/compile.log" || true)
+          {
+            echo "### Compiling the program"
+            echo "$compiled crates compiled in ${took}s:"
+            echo '```'
+            grep '^ *Compiling ' "$RUNNER_TEMP/compile.log" || echo "(none)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # The vault of the CI identity: it opens only this instance's stack passphrase and signs only
+      # proposals, never a platform's keys or the owners' rooms. The vault keeps its name on this
+      # runner, the part of the identity before the slash.
+      - name: Open the CI identity's vault
+        id: vault
+        env:
+          INFRA_VAULT: ${{ secrets.INFRA_VAULT }}
+          INFRA_RECOVERY_CODE: ${{ secrets.INFRA_RECOVERY_CODE }}
+        run: |
+          if [ -z "$INFRA_VAULT" ] || [ -z "$INFRA_RECOVERY_CODE" ]; then
+            echo "::warning::No INFRA_VAULT or INFRA_RECOVERY_CODE secret: nothing is previewed or deployed."
+            echo "open=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          vault="${IDENTITY%%/*}"
+          printf '%s' "$INFRA_VAULT" > "$RUNNER_TEMP/$vault.xkeys"
+          printf '%s\n' "$INFRA_RECOVERY_CODE" \
+            | xx vault import "$RUNNER_TEMP/$vault.xkeys" "$vault" \
+                --with recovery-code --recovery-code-stdin --unlock-for 1h
+          rm -f "$RUNNER_TEMP/$vault.xkeys"
+          echo "open=true" >> "$GITHUB_OUTPUT"
+
+      - name: Preview the signatures this change asks for
+        if: github.event_name == 'pull_request' && steps.vault.outputs.open == 'true'
+        working-directory: ${{ env.INSTANCE_DIR }}
+        run: |
+          stack_flag=()
+          if [ -n "$STACK" ]; then
+            stack_flag=(--stack "$STACK")
+          fi
+
+          xx mirrorboard deploy . --identity "$IDENTITY" "${stack_flag[@]}" --preview -o markdown \
+            > "$RUNNER_TEMP/preview.md"
+
+      - name: Comment the preview on the pull request
+        if: github.event_name == 'pull_request' && steps.vault.outputs.open == 'true'
+        uses: marocchino/sticky-pull-request-comment@v2
+        with:
+          header: mirrorboard-preview
+          path: ${{ runner.temp }}/preview.md
+
+      - name: Deploy
+        if: github.event_name != 'pull_request' && steps.vault.outputs.open == 'true'
+        working-directory: ${{ env.INSTANCE_DIR }}
+        run: |
+          stack_flag=()
+          if [ -n "$STACK" ]; then
+            stack_flag=(--stack "$STACK")
+          fi
+
+          # Exit code 3: resources wait for their owners' signatures; the next run takes them on.
+          xx mirrorboard deploy . --identity "$IDENTITY" "${stack_flag[@]}" \
+            --wait 2m --github || [ $? -eq 3 ]
