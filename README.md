@@ -79,7 +79,12 @@ pulumi_mirrorboard = { path = "../../mirrorboards-core/mirrorboards/mirrorboards
 
 ## Versions
 
-`@v1` follows the latest release of version 1, so a fix reaches every instance when the tag moves.
-Each release also has its own tag, such as `v1.0.0`. An instance that wants to stay on one release
-calls that tag or a commit's SHA instead. Only the organization's administrators may move or delete
-`v*` tags.
+`v1` is a moving tag: it points at the latest release of version 1, and each release moves it, so
+a fix reaches every instance that calls `@v1` at once. Each release also has its own tag, such as
+`v1.0.1`, which never moves. An instance that wants to stay on one release calls that tag or a
+commit's SHA instead. Only the organization's administrators may create, move or delete `v*` tags.
+
+| Release | Deployment image | xx |
+| --- | --- | --- |
+| `v1.0.1` | `sha256:30fadded…8ebe` | 0.5.1: previews and deploys a stack made but never deployed |
+| `v1.0.0` | `sha256:a9e14a3d…7610` | 0.5.0 |
