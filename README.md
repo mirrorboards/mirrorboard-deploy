@@ -113,6 +113,7 @@ commit's SHA instead. `v2` moves the same way over the releases of version 2, wh
 
 | Release | Deployment image of x (`mirrorboard-deploy-x`) | x |
 | --- | --- | --- |
+| `v2.0.1` | `sha256:2b7536bd…79131` | cli-x 82904d4 with pulumi-mirrorboards 0888c69: the provider proposes when x names no signing identity, instead of failing the deploy |
 | `v2.0.0` | `sha256:9b7d5c20…75bc9` | cli-x e9215d4: `x mirrorboard deploy`, its CI identity proposes through the session of x's vault |
 
 | Release | Deployment image (`mirrorboard-deploy`) | xx |
