@@ -1,15 +1,18 @@
 # Deploys a mirrorboard instance from GitHub Actions: the shared steps that every instance's
-# repository calls (GA-11 of mirrorboards-xspec/wdrozenie-z-podpisami.typ). Infra's CI identity
-# proposes what the owners sign at home with `xx mirrorboard sign <code>`; nobody watches a run.
+# repository calls (GA-11 of mirrorboards-xspec/wdrozenie-z-podpisami.typ). Version 2 runs x
+# (CP-10…CP-12 of mirrorboards-xspec/strategia.typ, X-199 of docs-x-cli); version 1 ran xx.
+# Infra's CI identity only proposes what the owners sign on their devices with
+# `x deployment sign <code>`; nobody watches a run, and Pulumi runs here only, never on a device
+# (X-196).
 #
 # - A pull request previews the change and keeps one comment with the signatures it will ask for.
 # - Any other event deploys. The caller chooses the events: a merge to main and "Run workflow".
 #   After the owners sign, somebody runs the workflow again (`gh workflow run deploy.yml`) to
 #   finish.
-# - Waiting for signatures (xx's exit code 3) is a pause, not a failure: the run stays green.
+# - Waiting for signatures (x's exit code 3) is a pause, not a failure: the run stays green.
 #
-# Everything runs in the mirrorboard-deploy image: xx, Pulumi, the plugins and the program's
-# dependencies compiled ahead, so a run compiles only the instance's own crate.
+# Everything runs in the mirrorboard-deploy-x image: x, Pulumi, the language host and the
+# program's dependencies compiled ahead, so a run compiles only the instance's own crate.
 name: Deploy a mirrorboard instance
 
 on:
@@ -24,9 +27,14 @@ on:
         type: string
         required: false
         default: ""
+      network:
+        description: "The network as x names it, e.g. mirrorboards; without it, x's default"
+        type: string
+        required: false
+        default: ""
     secrets:
       INFRA_VAULT:
-        description: "The CI identity's vault, the .xkeys file"
+        description: "The CI identity's vault, its release file"
         required: false
       INFRA_RECOVERY_CODE:
         description: "The recovery code of that vault"
@@ -35,16 +43,17 @@ on:
 env:
   # Where the image's layout puts an instance, so its path dependencies resolve.
   INSTANCE_DIR: /mirror/mirrorboards-xboards-instances/${{ github.event.repository.name }}
-  # The vault session's socket path must stay under 103 bytes.
+  # The vault session's socket path must stay under 103 bytes; x passes it on to the provider.
   XDG_RUNTIME_DIR: /tmp/x
   IDENTITY: ${{ inputs.identity }}
   STACK: ${{ inputs.stack }}
+  NETWORK: ${{ inputs.network }}
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/mirrorboards/mirrorboards-mirrorboard-pulumi/mirrorboard-deploy@sha256:f840de7c590c623c4094c5b6356cd185c67fa7575290ac2adc726742a7dc2250
+      image: ghcr.io/mirrorboards-pulumi/pulumi-mirrorboards/mirrorboard-deploy-x@sha256:9b7d5c2002e5870401dacbb120c36b39a10cb92443c133a7f20b6541e9d75bc9
     timeout-minutes: 120
 
     # One run of a stack at a time: two would write the state at once. A queued run waits.
@@ -64,6 +73,7 @@ jobs:
       - name: Place the instance in the workspace layout
         run: |
           mkdir -p "$(dirname "$INSTANCE_DIR")" "$XDG_RUNTIME_DIR"
+          chmod 700 "$XDG_RUNTIME_DIR"
           cp -a "$GITHUB_WORKSPACE" "$INSTANCE_DIR"
           git -C "$INSTANCE_DIR" config user.name "github-actions[bot]"
           git -C "$INSTANCE_DIR" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -88,9 +98,9 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # The vault of the CI identity: it opens only this instance's stack passphrase and signs only
-      # proposals, never a platform's keys or the owners' rooms. The vault keeps its name on this
-      # runner, the part of the identity before the slash.
+      # The vault of the CI identity: it opens only this instance's stack passphrase and proves
+      # only proposals, never a platform's keys or the owners' rooms. Its session stays open for
+      # the job: the provider Pulumi starts asks it for the proofs of the proposals (X-200).
       - name: Open the CI identity's vault
         id: vault
         env:
@@ -106,22 +116,25 @@ jobs:
           vault="${IDENTITY%%/*}"
           printf '%s' "$INFRA_VAULT" > "$RUNNER_TEMP/$vault.xkeys"
           printf '%s\n' "$INFRA_RECOVERY_CODE" \
-            | xx vault import "$RUNNER_TEMP/$vault.xkeys" "$vault" \
-                --with recovery-code --recovery-code-stdin --unlock-for 1h
+            | x vault import "$vault" --file "$RUNNER_TEMP/$vault.xkeys" --recovery-code-stdin
           rm -f "$RUNNER_TEMP/$vault.xkeys"
+          printf '%s\n' "$INFRA_RECOVERY_CODE" \
+            | x vault unlock "$vault" --for 2h --recovery-code-stdin
           echo "open=true" >> "$GITHUB_OUTPUT"
 
       - name: Preview the signatures this change asks for
         if: github.event_name == 'pull_request' && steps.vault.outputs.open == 'true'
         working-directory: ${{ env.INSTANCE_DIR }}
         run: |
-          stack_flag=()
+          flags=(--vault "${IDENTITY%%/*}" --identity "${IDENTITY#*/}")
           if [ -n "$STACK" ]; then
-            stack_flag=(--stack "$STACK")
+            flags+=(--stack "$STACK")
+          fi
+          if [ -n "$NETWORK" ]; then
+            flags+=(--network "$NETWORK")
           fi
 
-          xx mirrorboard deploy . --identity "$IDENTITY" "${stack_flag[@]}" --preview -o markdown \
-            > "$RUNNER_TEMP/preview.md"
+          x mirrorboard deploy "${flags[@]}" --preview -o markdown > "$RUNNER_TEMP/preview.md"
 
       - name: Comment the preview on the pull request
         if: github.event_name == 'pull_request' && steps.vault.outputs.open == 'true'
@@ -134,11 +147,13 @@ jobs:
         if: github.event_name != 'pull_request' && steps.vault.outputs.open == 'true'
         working-directory: ${{ env.INSTANCE_DIR }}
         run: |
-          stack_flag=()
+          flags=(--vault "${IDENTITY%%/*}" --identity "${IDENTITY#*/}")
           if [ -n "$STACK" ]; then
-            stack_flag=(--stack "$STACK")
+            flags+=(--stack "$STACK")
+          fi
+          if [ -n "$NETWORK" ]; then
+            flags+=(--network "$NETWORK")
           fi
 
           # Exit code 3: resources wait for their owners' signatures; the next run takes them on.
-          xx mirrorboard deploy . --identity "$IDENTITY" "${stack_flag[@]}" \
-            --wait 2m --github || [ $? -eq 3 ]
+          x mirrorboard deploy "${flags[@]}" --wait-for-signatures 2m --github || [ $? -eq 3 ]

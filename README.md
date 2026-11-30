@@ -1,18 +1,38 @@
 # mirrorboard-deploy
 
-The shared GitHub Actions workflow that deploys a mirrorboard instance with
-[`xx`](https://github.com/mirrorboards-cli/cli-xx). An instance is a Pulumi program in Rust that
-declares rooms and their members on Mirrornet. Its repository keeps a short workflow that calls
-this one, so a fix of the steps or a new deployment image reaches every instance at once.
+The shared GitHub Actions workflow that deploys a mirrorboard instance. An instance is a Pulumi
+program in Rust that declares rooms and their members on Mirrornet. Its repository keeps a short
+workflow that calls this one, so a fix of the steps or a new deployment image reaches every
+instance at once.
 
-Infra's CI identity only proposes changes. Each owner signs their own part at home with
-`xx mirrorboard sign <code>`, and nobody has to watch a run.
+Version 2 runs [`x`](https://github.com/mirrorboards-cli/cli-x) (`x mirrorboard deploy`, X-199 of
+docs-x-cli); version 1 runs [`xx`](https://github.com/mirrorboards-cli/cli-xx). Pulumi runs only
+here, in GitHub Actions, never on a person's device (X-196).
+
+Infra's CI identity only proposes changes. Each owner signs their own part on their device with
+`x deployment sign <code>` (version 1: `xx mirrorboard sign <code>`), and nobody has to watch a
+run.
 
 ## Use
 
-`xx mirrorboard github` sets an instance up: it makes the CI identity and its account, seals a slot
-of the stack's passphrase for it, sets the two secrets and opens a pull request with this file in
-`.github/workflows/deploy.yml`:
+The CI identity is made first, with its own vault, and its account:
+
+```sh
+x vault create ci-<instance> --sync-file ~/credentials/ci-<instance>.xkeys \
+  --recovery-code-file ~/credentials/ci-<instance>.recovery
+x identity create <instance>-ci --in-vault ci-<instance>
+x account create --identity <instance>-ci
+```
+
+Then `x mirrorboard ci create`, in the instance's directory, sets the instance up: it seals a slot
+of the stack's passphrase for the CI identity, sets the two secrets and opens a pull request with
+this file in `.github/workflows/deploy.yml`:
+
+```sh
+x mirrorboard ci create <instance>-ci --identity <your identity> --stack prod \
+  --ci-vault-file ~/credentials/ci-<instance>.xkeys \
+  --ci-recovery-code-file ~/credentials/ci-<instance>.recovery
+```
 
 ```yaml
 name: Deploy
@@ -33,13 +53,17 @@ permissions:
 
 jobs:
   deploy:
-    uses: mirrorboards/mirrorboard-deploy/.github/workflows/deploy.yml@v1
+    uses: mirrorboards/mirrorboard-deploy/.github/workflows/deploy.yml@v2
     with:
       identity: ci-<instance>/<instance>-ci
+      stack: prod
     secrets:
       INFRA_VAULT: ${{ secrets.INFRA_VAULT }}
       INFRA_RECOVERY_CODE: ${{ secrets.INFRA_RECOVERY_CODE }}
 ```
+
+An instance set up with `xx mirrorboard github` calls `@v1` and keeps working; it moves to `@v2`
+by changing that one line.
 
 The secrets are passed by name, because `secrets: inherit` does not reach a workflow of another
 organization.
@@ -50,6 +74,7 @@ organization.
 | --- | --- | --- |
 | `identity` | input, required | The CI identity, `<VAULT>/<IDENTITY>` |
 | `stack` | input | The stack; without it, the only `Pulumi.<stack>.yaml` of the instance |
+| `network` | input, version 2 | The network as `x` names it; without it, `x`'s default |
 | `INFRA_VAULT` | secret | The CI identity's vault, the `.xkeys` file |
 | `INFRA_RECOVERY_CODE` | secret | The recovery code of that vault |
 
@@ -67,14 +92,15 @@ Give it its own vault and account, with a slot in the instance's stack only.
   workflow again (`gh workflow run deploy.yml`) and the run finishes the deployment.
 - One run of a stack at a time; a queued run waits.
 
-Runs take place in the `mirrorboard-deploy` image, pinned by its digest. The image has `xx`, Pulumi,
-the Rust language host and the program's dependencies compiled ahead. The instance's program must
+Runs take place in a deployment image, pinned by its digest: `mirrorboard-deploy-x` for version 2,
+`mirrorboard-deploy` for version 1. The image has `x` (or `xx`), Pulumi, the Rust language host and
+the program's dependencies compiled ahead, so a run compiles only the instance's own crate. The instance's program must
 take both SDKs by path, as the image lays them out at
 `/mirror/mirrorboards-xboards-instances/<repository>`:
 
 ```toml
 pulumi = { path = "../../vendors/pulumi-labs/pulumi-rust/sdk/rust/pulumi" }
-pulumi_mirrorboard = { path = "../../mirrorboards-core/mirrorboards/mirrorboards-mirrorboard-pulumi/sdk/rust" }
+pulumi_mirrorboard = { path = "../../mirrorboards-core/mirrorboards-pulumi/pulumi-mirrorboards/sdk/rust" }
 ```
 
 ## Versions
@@ -82,9 +108,14 @@ pulumi_mirrorboard = { path = "../../mirrorboards-core/mirrorboards/mirrorboards
 `v1` is a moving tag: it points at the latest release of version 1, and each release moves it, so
 a fix reaches every instance that calls `@v1` at once. Each release also has its own tag, such as
 `v1.0.1`, which never moves. An instance that wants to stay on one release calls that tag or a
-commit's SHA instead. Only the organization's administrators may create, move or delete `v*` tags.
+commit's SHA instead. `v2` moves the same way over the releases of version 2, which runs `x`;
+`v1` stays on the releases of `xx`. Only the organization's administrators may create, move or delete `v*` tags.
 
-| Release | Deployment image | xx |
+| Release | Deployment image of x (`mirrorboard-deploy-x`) | x |
+| --- | --- | --- |
+| `v2.0.0` | `sha256:9b7d5c20…75bc9` | cli-x e9215d4: `x mirrorboard deploy`, its CI identity proposes through the session of x's vault |
+
+| Release | Deployment image (`mirrorboard-deploy`) | xx |
 | --- | --- | --- |
 | `v1.0.3` | `sha256:f840de7c…2250` | 0.5.4: the resources XAutomation, WakePolicy and XJobsAutomation, xmeta descriptions of version 5 |
 | `v1.0.2` | `sha256:914b9429…a348` | 0.5.2: names the member who signed for a company, takes a room made in another form, room changes by members with updateRoom |
