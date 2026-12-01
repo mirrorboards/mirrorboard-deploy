@@ -53,7 +53,7 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/mirrorboards-pulumi/pulumi-mirrorboards/mirrorboard-deploy-x@sha256:72ecf6652753cb6662f9e7ab63d5c40be510b8bffe7c1f176941f282120edfcc
+      image: ghcr.io/mirrorboards-pulumi/pulumi-mirrorboards/mirrorboard-deploy-x@sha256:9ee02c428ff881a499145fb9099b1f1ebc444cba4a8078ee3057106dcb8d4e34
     timeout-minutes: 120
 
     # One run of a stack at a time: two would write the state at once. A queued run waits.

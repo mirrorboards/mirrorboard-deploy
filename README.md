@@ -113,6 +113,7 @@ commit's SHA instead. `v2` moves the same way over the releases of version 2, wh
 
 | Release | Deployment image of x (`mirrorboard-deploy-x`) | x |
 | --- | --- | --- |
+| `v2.2.0` | `sha256:9ee02c42…d4e34` | cli-x 70a422c with pulumi-mirrorboards 1765ab3: a member leaves a room with its key as it is, and only `RoomMember.rotateKeyOnRemoval` turns the key in the removal's transaction, after the other removals of a signing (TW-12 as amended on 2026-12-01, X-234); `deployment sign --as` for a company that one founder signs for alone (X-227); a room's databases carried over to its new epoch (X-229, X-230) |
 | `v2.0.2` | `sha256:ab080ec4…a5acb` | cli-x 9992e30 with pulumi-mirrorboards 99a24f8: the preview of the run proposes every room and member at once, so an owner signs a room and its members in one `x deployment sign` |
 | `v2.1.0` | `sha256:72ecf665…20edfcc` | cli-x 84edfc7 with pulumi-mirrorboards 043631d: a member's roster line with access `room`, `RoomMember.xhttp` for a taskforce's server, the room's key turned when a member leaves and every earlier epoch for a new member (taskforce-wdrozenie P-1, P-2, P-4, P-5; X-219 to X-222) |
 | `v2.0.1` | `sha256:2b7536bd…79131` | cli-x 82904d4 with pulumi-mirrorboards 0888c69: the provider proposes when x names no signing identity, instead of failing the deploy |
