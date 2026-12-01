@@ -114,6 +114,7 @@ commit's SHA instead. `v2` moves the same way over the releases of version 2, wh
 | Release | Deployment image of x (`mirrorboard-deploy-x`) | x |
 | --- | --- | --- |
 | `v2.0.2` | `sha256:ab080ec4…a5acb` | cli-x 9992e30 with pulumi-mirrorboards 99a24f8: the preview of the run proposes every room and member at once, so an owner signs a room and its members in one `x deployment sign` |
+| `v2.1.0` | `sha256:72ecf665…20edfcc` | cli-x 84edfc7 with pulumi-mirrorboards 043631d: a member's roster line with access `room`, `RoomMember.xhttp` for a taskforce's server, the room's key turned when a member leaves and every earlier epoch for a new member (taskforce-wdrozenie P-1, P-2, P-4, P-5; X-219 to X-222) |
 | `v2.0.1` | `sha256:2b7536bd…79131` | cli-x 82904d4 with pulumi-mirrorboards 0888c69: the provider proposes when x names no signing identity, instead of failing the deploy |
 | `v2.0.0` | `sha256:9b7d5c20…75bc9` | cli-x e9215d4: `x mirrorboard deploy`, its CI identity proposes through the session of x's vault |
 
